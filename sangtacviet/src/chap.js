@@ -508,6 +508,9 @@ function renderContent(data, host, bookid, pack, defaults, fandom) {
     // CDN ảnh của ciweimao chặn Referer lạ (403 "denied by Referer ACL"), mà vbook tải ảnh kèm Referer là URL
     // chương sangtacviet (web thì dùng referrerpolicy=no-referrer) -> lấy qua proxy ảnh Photon
     src = src.replace(/^https?:\/\/([^\/]*kuangxiangit\.com\/)/, "https://i0.wp.com/$1");
+    // Ảnh fanqie (fqnovelpic.com): site trả "<hash>_i_tplv-..." thay cho "<hash>~tplv-..." -> sai chữ ký (403
+    // "x_signature auth failed"); URL lại là http (CDN 301 sang https, Android có thể chặn cleartext)
+    if (/^https?:\/\/[^\/]*fqnovelpic\.com\//.test(src)) src = src.replace(/^http:/, "https:").replace(/_i_(tplv-)/, "~$1");
     imgs.push(src);
     return "@@IMG" + (imgs.length - 1) + "@@";
   });
