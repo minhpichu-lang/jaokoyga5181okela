@@ -518,15 +518,23 @@ function renderContent(data, host, bookid, pack, defaults, fandom) {
 
   var lines = s.split(/\r?\n/);
   var out = [];
+  var shown = 0;
   for (var i = 0; i < lines.length; i++) {
     var line = cleanJunk(lines[i].replace(/\s+/g, " ").trim());
     if (!line) continue;
     line = replaceWords(line, words);
+    // TTS của vbook chỉ đọc chữ: thêm dòng báo trước mỗi ảnh để người nghe (tắt màn hình) biết chỗ có ảnh
+    var found = line.match(/@@IMG\d+@@/g);
+    for (var k = 0; found && k < found.length; k++) {
+      shown++;
+      out.push("<p>[Ảnh minh họa" + (imgs.length > 1 ? " số " + shown + " trên " + imgs.length : "") + "]</p>");
+    }
     line = line.replace(/@@IMG(\d+)@@/g, function (m, idx) {
       return "<img src=\"" + imgs[parseInt(idx, 10)] + "\">";
     });
     out.push("<p>" + line + "</p>");
   }
+  if (shown > 0) out.unshift("<p>[Chương này có " + shown + " ảnh minh họa]</p>");
   return out.join("\n");
 }
 
