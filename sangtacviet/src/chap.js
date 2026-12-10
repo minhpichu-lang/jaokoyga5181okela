@@ -256,11 +256,20 @@ function execute(url) {
   for (var attempt = 0; attempt < 3 && (json == null || json.retry); attempt++) {
     if (attempt > 0) sleep(1000);
     // Bước 1. Session mới: _ac nằm trong HTML (jar không lưu) -> tải lại lần nữa để nhận _ac qua Set-Cookie
+    var lastSession = null;
     for (var i = 0; i < 2; i++) {
-      var page = siteFetch(pageUrl);
+      var page = siteFetch(pageUrl, cookieHeaders());
       if (page == null) return Response.error("Không kết nối được tới trang");
       if (!page.ok) return Response.error("Không tải được trang chương (HTTP " + page.status + ")");
-      if (("" + page.headers["set-cookie"]).indexOf("_ac=") >= 0) break;
+      var setCookie = "" + (page.headers["set-cookie"] || "");
+      var session = /PHPSESSID=([^;\s]+)/.exec(setCookie);
+      if (session && lastSession && session[1] != lastSession) cookieStore().manual = true;
+      if (session) lastSession = session[1];
+      if (cookieStore().manual) {
+        trackCookies(page, "" + page.text());
+        break;
+      }
+      if (setCookie.indexOf("_ac=") >= 0) break;
     }
     // Bước 2
     if (postApi(api, pageUrl, true) == null) return Response.error("Không kết nối được tới trang");
@@ -460,12 +469,47 @@ function postApi(api, referer, xhr) {
   var headers = { "Content-Type": "application/x-www-form-urlencoded", Referer: referer };
   if (xhr) headers["X-Requested-With"] = "XmlHttpRequest";
   for (var k in HEADERS) headers[k] = HEADERS[k];
+  var cookie = cookieHeaders();
+  for (var c in cookie) headers[c] = cookie[c];
   try {
     // body {} -> form rỗng, Content-Length: 0 (đã kiểm tra trên engine của app)
-    return fetch(BASE + api, { method: "POST", headers: headers, body: {} });
+    var r = fetch(BASE + api, { method: "POST", headers: headers, body: {} });
+    trackCookies(r, null);
+    return r;
   } catch (e) {
     return null;
   }
+}
+
+// vBook PC (QuickJS) không có cookie jar: request không mang cookie, header set-cookie chỉ giữ giá trị đầu tiên.
+// Nhận ra khi hai lần GET trang chương liền nhau đều được cấp PHPSESSID khác nhau (có jar thì lần sau không cấp lại).
+// Khi đó tự giữ cookie (Set-Cookie + document.cookie "_..." trong HTML trang chương) trong localStorage và gửi header
+// Cookie. App có jar thì không được tự gửi (cookie trùng tên -> mã 4003), nên chỉ bật sau khi đã nhận ra như trên.
+var cookieState = null;
+
+function cookieStore() {
+  if (cookieState == null) {
+    try { cookieState = JSON.parse("" + localStorage.getItem("cookie_state")); } catch (e) { cookieState = null; }
+    if (!cookieState || !cookieState.cookies) cookieState = { manual: false, cookies: {} };
+  }
+  return cookieState;
+}
+
+function cookieHeaders() {
+  var st = cookieStore(), list = [];
+  if (!st.manual) return {};
+  for (var k in st.cookies) if (st.cookies.hasOwnProperty(k)) list.push(k + "=" + st.cookies[k]);
+  return list.length ? { Cookie: list.join("; ") } : {};
+}
+
+function trackCookies(r, html) {
+  var st = cookieStore();
+  if (!st.manual || r == null) return;
+  var m = /^\s*([^=;\s]+)=([^;]*)/.exec("" + (r.headers["set-cookie"] || ""));
+  if (m) st.cookies[m[1]] = m[2];
+  var re = /document\.cookie\s*=\s*["'](_[A-Za-z]+)=([^;"']*)/g, c;
+  while (html && (c = re.exec(html)) != null) st.cookies[c[1]] = c[2];
+  try { localStorage.setItem("cookie_state", JSON.stringify(st)); } catch (e) {}
 }
 
 // Phản hồi đúng có origin = URL chương ở nguồn gốc (chứa cid), vd https://m.qidian.com/book/<bookid>/<cid>.html.
