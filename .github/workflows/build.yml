@@ -1,10 +1,13 @@
 # Mỗi lần push lên main: đóng gói lại plugin.zip của mọi extension, đồng bộ version vào index plugin.json
 # rồi commit lại nếu có thay đổi. vbook đọc index qua raw.githubusercontent.com và thấy bản mới khi version tăng.
+# Chạy thêm mỗi ngày để đồng bộ version của các extension ở repo khác có trong index (sync-remote.js).
 name: Build plugins
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 0 * * *"
   workflow_dispatch:
 
 permissions:
@@ -21,6 +24,8 @@ jobs:
       - run: npm ci
         working-directory: tools/vbook-shim
       - run: node build-all.js
+        working-directory: tools/vbook-shim
+      - run: node sync-remote.js
         working-directory: tools/vbook-shim
       - name: Commit plugin.zip / index
         run: |
