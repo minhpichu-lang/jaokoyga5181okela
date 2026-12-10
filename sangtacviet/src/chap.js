@@ -532,7 +532,8 @@ function renderContent(data, host, bookid, pack, defaults, fandom) {
     line = line.replace(/@@IMG(\d+)@@/g, function (m, idx) {
       return "<img src=\"" + imgs[parseInt(idx, 10)] + "\">";
     });
-    out.push("<p>" + line + "</p>");
+    var parts = line.indexOf("<img") < 0 ? splitForTts(line) : [line];
+    for (var k = 0; k < parts.length; k++) out.push("<p>" + parts[k] + "</p>");
   }
   if (shown > 0) out.unshift("<p>[Chương này có " + shown + " ảnh minh họa]</p>");
   return out.join("\n");
@@ -647,6 +648,57 @@ function translate(texts) {
 // Trong đoạn có chữ: chuỗi >= 4 ký hiệu giống nhau ("-----", "=====") bị xóa, chuỗi chấm dài rút thành "…".
 var BEG_RE = /cầu\s*(?:hoa tươi|nguyệt phiếu|vé tháng|phiếu đề cử|đề cử phiếu|đề cử|phiếu|cất giữ|khen thưởng|đánh thưởng|đặt mua|bình luận|truy đọc|ủng hộ|thanks)/gi;
 var BEG_WORD_RE = /hoa tươi|nguyệt phiếu|vé tháng|phiếu đề cử|khen thưởng|đánh thưởng|đặt mua|cất giữ|thanks/i;
+
+// TTS Google (Online) của vbook cắt mỗi đoạn thành câu theo luật riêng (TextSplitter j34 của app 1.1.57): quá 200
+// ký tự thì cắt sau dấu .!:?… cuối cùng, không có thì sau , ; cuối cùng, không có nữa thì cắt cứng 202 ký tự; còn
+// phần ngắt ở cuối đoạn được gửi nguyên. Google trả rỗng với câu > 200 ký tự và app im lặng bỏ qua câu đó (vd đoạn dài
+// đúng 201 ký tự). Đoạn nào bị app cắt ra câu > 200 ký tự thì tách đoạn đó thành nhiều đoạn <= 200 ký tự.
+var TTS_MAX = 200;
+
+function isTtsEnd(c) {
+  return c == "." || c == "!" || c == ":" || c == "?" || c == "…";
+}
+
+// Mô phỏng cách app cắt một đoạn: có câu nào > TTS_MAX ký tự không
+function ttsTooLong(t) {
+  var i3 = 0, i4 = 0, i6 = -1, i7 = -1, n = t.length;
+  while (i3 < n) {
+    var c = t.charAt(i3);
+    if (i3 - i4 > TTS_MAX) {
+      if (i6 > 0 && i6 - i4 < TTS_MAX) i3 = i6;
+      else if (i7 > 0 && i7 - i4 < TTS_MAX) i3 = i7;
+      i3++;
+      if (t.substring(i4, i3).trim().length > TTS_MAX) return true;
+      i4 = i3; i6 = -1; i7 = -1;
+    } else {
+      if (isTtsEnd(c)) i6 = i3;
+      if (c == "," || c == ";") i7 = i3;
+      i3++;
+    }
+  }
+  return t.substring(i4).trim().length > TTS_MAX;
+}
+
+function splitForTts(line) {
+  var t = line.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  if (!ttsTooLong(t)) return [line];
+  var parts = [];
+  while (t.length > TTS_MAX) {
+    // Cắt sau dấu kết câu cuối cùng (kèm ngoặc/nháy đóng theo sau), không có thì sau , ; rồi đến khoảng trắng
+    var cut = -1, j;
+    for (j = TTS_MAX - 1; j > 0 && cut < 0; j--) if (isTtsEnd(t.charAt(j))) cut = j + 1;
+    for (j = TTS_MAX - 1; j > 0 && cut < 0; j--) if (t.charAt(j) == "," || t.charAt(j) == ";") cut = j + 1;
+    for (j = TTS_MAX; j > 0 && cut < 0; j--) if (t.charAt(j) == " ") cut = j;
+    if (cut < 0) cut = TTS_MAX;
+    while (cut < TTS_MAX && /["'”’)\]」』）]/.test(t.charAt(cut))) cut++;
+    parts.push(t.substring(0, cut).trim());
+    t = t.substring(cut).trim();
+  }
+  if (t) parts.push(t);
+  return parts.filter(function (p) { return p; }).map(function (p) {
+    return p.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  });
+}
 
 function cleanJunk(line) {
   // U+FFFD: ký tự hỏng mã hóa từ nguồn (vd "APP!\uFFFD\uFFFD"), không mang nghĩa
