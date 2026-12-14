@@ -209,6 +209,10 @@ var BOOK_NAME_MAP = {
   // của truyện chia phiếu Hinata 2 / Hyuga 1 / Hyūga 1 nên Hinata thắng (Hinata là 雏田)
   "faloo/765485": {
     "日向": "Hyuga"
+  },
+  // Đồng nhân Harry Potter: gói name cho 秋 = "Cho", TTS đọc lẫn với từ "cho" -> luôn đọc cả họ tên
+  "faloo/1378270": {
+    "秋": "Cho Chang"
   }
 };
 
@@ -540,7 +544,8 @@ function renderContent(data, host, bookid, pack, defaults, fandom) {
   // Bỏ lớp bọc <i ...>từ</i>, giữ nghĩa đã dịch (hoặc tên nếu chữ gốc của vài từ liền nhau khớp)
   var maps = [BOOK_NAME_MAP[host + "/" + bookid] || {}, defaults.names, pack.names, fandom.names, NAME_MAP];
   var pending = [];
-  s = s.replace(/<i(?:\s[^>]*)?>[\s\S]*?<\/i>(?:[ \t]*<i(?:\s[^>]*)?>[\s\S]*?<\/i>)*/g, function (run) {
+  // Tên phương Tây có dấu chấm giữa nằm ngoài thẻ: <i t='秋'>thu</i> · <i t='张'>Trương</i> -> vẫn tính là một dãy
+  s = s.replace(/<i(?:\s[^>]*)?>[\s\S]*?<\/i>(?:[ \t]*(?:[·・][ \t]*)?<i(?:\s[^>]*)?>[\s\S]*?<\/i>)*/g, function (run) {
     return replaceNames(run, maps, pending);
   });
   if (pending.length > 0) s = fillSplitNames(s, pending);
@@ -587,9 +592,11 @@ function renderContent(data, host, bookid, pack, defaults, fandom) {
 // maps: các bảng tên theo thứ tự ưu tiên (BOOK_NAME_MAP của truyện, defaultname, gói name của truyện, gói fandom,
 // NAME_MAP).
 // pending: nhận các chỗ tên bị cắt dính vào từ sau, thay tạm bằng @@TR<n>@@ (xem fillSplitNames).
+// Dấu chấm giữa tên (秋 · 张) nằm trong sep, không tính vào chữ gốc: khớp mục "秋张" của gói name thì mất dấu chấm,
+// không khớp thì giữ nguyên.
 function replaceNames(run, maps, pending) {
   var tokens = [];
-  var re = /([ \t]*)<i(\s[^>]*)?>([\s\S]*?)<\/i>/g, m;
+  var re = /([ \t]*(?:[·・][ \t]*)?)<i(\s[^>]*)?>([\s\S]*?)<\/i>/g, m;
   while ((m = re.exec(run)) != null) {
     var t = /(?:^|[\s'"])t=['"]([^'"]*)['"]/.exec(m[2] || "");
     tokens.push({ sep: m[1], t: t ? t[1] : "", text: m[3] });
