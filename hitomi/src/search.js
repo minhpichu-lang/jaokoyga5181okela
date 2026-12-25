@@ -1,7 +1,7 @@
 // Tìm kiếm theo cú pháp của Hitomi: các từ cách nhau bằng dấu cách, kết quả phải khớp tất cả.
 //   naruto                 từ có trong tên gallery
 //   female:big_breasts     tag (female:, male:, tag:, artist:, group:, series:, character:, type:), "_" thay dấu cách
-//   language:vietnamese    ngôn ngữ
+//   language:vietnamese    ngôn ngữ, viết tắt lang:vi (xem LANGUAGES)
 //   -tag:...               loại trừ
 // Từ trong tên tra bằng cây B-tree galleriesindex/galleries.<version>.index (khóa = 4 byte đầu SHA-256 của từ),
 // ra vị trí dãy id trong galleries.<version>.data.
@@ -9,6 +9,7 @@ load("site.js");
 
 var CACHE_KEY = "search_last"; // các dãy id của lần tìm gần nhất, để lật trang không phải dò lại B-tree
 var TIME_LIMIT = 25000;
+var LANGUAGES = { vi: "vietnamese", en: "english", ja: "japanese", zh: "chinese", ko: "korean" };
 
 // page: rỗng = trang đầu; tìm một dãy: số trang; tìm nhiều dãy: "c<vị trí đã duyệt trong dãy ngắn nhất>".
 function execute(key, page) {
@@ -37,7 +38,9 @@ function makePlan(query) {
   var positive = [];
   var negative = [];
   for (var i = 0; i < words.length; i++) {
-    var word = words[i].replace(/_/g, " ");
+    var word = words[i].replace(/_/g, " ").replace(/^(-?)lang(?:uage)?:(.*)$/, function (m, minus, name) {
+      return minus + "language:" + (LANGUAGES[name] || name);
+    });
     if (word.indexOf("language:") == 0) language = word.substring(9);
     else if (word.charAt(0) == "-" && word.length > 1) negative.push(word.substring(1));
     else positive.push(word);
@@ -112,6 +115,7 @@ function findSource(term, language) {
   if (colon > 0) {
     var area = term.substring(0, colon);
     var tag = term.substring(colon + 1);
+    if (area == "language") return nozomiSource("/index-" + encodeURIComponent(tag) + ".nozomi");
     if (area == "female" || area == "male") {
       area = "tag";
       tag = term;
