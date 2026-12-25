@@ -9,6 +9,9 @@ var BASE = "https://hitomi.la";
 var CDN = "gold-usergeneratedcontent.net";
 var LTN = "https://ltn." + CDN;
 var PER_PAGE = 12; // mỗi gallery là một request ~0,25 s
+var HIDDEN_TAG = /\/tag\/(?:male%3A)?(?:yaoi|males%20only)-/i; // gallery có một trong các tag này không hiện trong mọi danh sách và tìm kiếm
+var MAX_SKIPPED_PAGES = 8;
+var skippedPages = 0;
 
 function ltnFetch(path, from, to) {
   var headers = {
@@ -57,16 +60,21 @@ function idsPage(path, page, start, count) {
   var part = readBytes(path, from, from + n * 4 - 1);
   if (part == null) return Response.error("Không kết nối được tới Hitomi");
   var total = count == null ? part.total / 4 : count;
-  return cards(toIds(part.data), skip + n < total ? String(page + 1) : null);
+  return cards(toIds(part.data), skip + n < total ? String(page + 1) : null, function () {
+    return idsPage(path, page + 1, start, count);
+  });
 }
 
 // Trang `page` của một mảng id có sẵn.
 function arrayPage(ids, page) {
   var skip = (page - 1) * PER_PAGE;
-  return cards(ids.slice(skip, skip + PER_PAGE), skip + PER_PAGE < ids.length ? String(page + 1) : null);
+  return cards(ids.slice(skip, skip + PER_PAGE), skip + PER_PAGE < ids.length ? String(page + 1) : null, function () {
+    return arrayPage(ids, page + 1);
+  });
 }
 
-function cards(ids, next) {
+// Thẻ của các gallery `ids`. Trang bị lọc hết thì gọi loadNext() lấy luôn trang sau (app thấy trang rỗng sẽ ngừng tải tiếp).
+function cards(ids, next, loadNext) {
   var result = [];
   var failed = 0;
   for (var i = 0; i < ids.length; i++) {
@@ -78,6 +86,7 @@ function cards(ids, next) {
     }
     if (!r.ok) continue; // gallery đã bị gỡ
     var html = "" + r.text();
+    if (HIDDEN_TAG.test(html)) continue;
     var doc = Html.parse(html);
     var title = first(doc, "h1 a");
     if (title == null) continue;
@@ -93,6 +102,7 @@ function cards(ids, next) {
     });
   }
   if (result.length == 0 && failed > 0) return Response.error("Không kết nối được tới Hitomi");
+  if (result.length == 0 && next && ++skippedPages <= MAX_SKIPPED_PAGES) return loadNext();
   return Response.success(result, next);
 }
 

@@ -15,6 +15,7 @@ var LANGUAGES = { vi: "vietnamese", en: "english", ja: "japanese", zh: "chinese"
 function execute(key, page) {
   var query = ("" + key).toLowerCase().trim().replace(/\s+/g, " ");
   if (!query) return Response.success([], null);
+  if (/(^| )((male|tag):)?(yaoi|males_only)( |$)/.test(query)) return Response.success([], null); // cards() cũng sẽ lọc hết
 
   var plan = page ? JSON.parse(localStorage.getItem(CACHE_KEY) || "null") : null;
   if (plan == null || plan.query != query) {
@@ -95,7 +96,9 @@ function intersectPage(plan, cursor) {
     for (var b = 0; ok && b < exclude.length; b++) ok = !hasId(exclude[b], id);
     if (ok) ids.push(int32(id, 0));
   }
-  return cards(ids, cursor < total ? "c" + cursor : null);
+  return cards(ids, cursor < total ? "c" + cursor : null, function () {
+    return intersectPage(plan, cursor);
+  });
 }
 
 function hasId(bytes, id) {

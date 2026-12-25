@@ -2,7 +2,7 @@
   "metadata": {
     "name": "Hitomi",
     "author": "Pichu",
-    "version": 2,
+    "version": 3,
     "source": "https://hitomi.la",
     "regexp": "^https?://hitomi\\.la/(?:galleries|reader|doujinshi|manga|artistcg|gamecg|imageset|cg)/(?:.*-)?\\d+\\.html(?:[?#].*)?$",
     "description": "Đọc doujinshi/manga 18+ từ hitomi.la",
